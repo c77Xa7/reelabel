@@ -2,10 +2,10 @@
 // program packed inside) and Uninstall.exe (without). It only ever deletes files that it put there itself.
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.IO.Compression;
 using System.Linq; using System.Reflection; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms; using Microsoft.Win32;
-[assembly: AssemblyTitle("Reelabel Setup")] [assembly: AssemblyProduct("Reelabel")] [assembly: AssemblyVersion("1.1.0.0")] [assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyTitle("Reelabel Setup")] [assembly: AssemblyProduct("Reelabel")] [assembly: AssemblyVersion("1.2.0.0")] [assembly: AssemblyFileVersion("1.2.0.0")]
 
 static class Setup {
-  const string App = "Reelabel", Version = "1.1", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Reelabel", List = "installed-files.txt";
+  const string App = "Reelabel", Version = "1.2", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Reelabel", List = "installed-files.txt";
   static string dir, menu, desk; static RegistryKey hive;
   [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool MoveFileEx(string a, string b, int f);
   [DllImport("user32")] static extern bool SetProcessDPIAware();
@@ -38,7 +38,7 @@ static class Setup {
   }
 
   internal static void Install(bool desktop, Action<int> step) {
-    if (Running()) throw new Exception("Reelabel is open. Close it, then press Install again.");
+    if (Running()) throw new Exception("Reelabel is running. Close it, then press the button again.\n\nIf its icon is beside the clock, right-click it and choose Quit.");
     using (var zip = new ZipArchive(Payload())) {
       var files = zip.Entries.Where(e => e.Name != "").ToList(); RemoveFiles(); Directory.CreateDirectory(dir); int n = 0;
       File.WriteAllLines(Path.Combine(dir, List), files.Select(e => e.FullName.Replace('/', '\\')));      // written first, so a broken install can still be removed
@@ -62,8 +62,11 @@ static class Setup {
   }
 
   static void Remove() {
-    if (Running()) throw new Exception("Reelabel is open. Close it, then try again.");
+    if (Running()) throw new Exception("Reelabel is running. Close it, then try again.\n\nIf its icon is beside the clock, right-click it and choose Quit.");
     RemoveFiles(); foreach (var f in new[] { menu, desk }) File.Delete(Path.Combine(f, App + ".lnk")); hive.DeleteSubKeyTree(Key, false);
+    using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) {        // "Start with Windows", if it points at this copy
+      var v = k == null ? null : k.GetValue(App) as string; if (v != null && v.StartsWith("\"" + dir + "\\", StringComparison.OrdinalIgnoreCase)) k.DeleteValue(App, false);
+    }
   }
 
   class Window : Form {

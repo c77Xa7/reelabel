@@ -15,6 +15,7 @@ QUIET = dict(capture_output=True, stdin=subprocess.DEVNULL, creationflags=getatt
 def parse_name(stem):
     """'8½ (1963)' -> ('8½', '1963'). Tolerates a missing '(' or stray characters after ')'.
     Without a usable year, returns the best guess at the title and None."""
+    stem = re.sub(r'(?:\s*[\[{](?:imdb|tmdb)[^\]}]*[\]}])+$', '', stem, flags=re.I) or stem                 # Plex and Jellyfin style IDs
     m = re.match(r'^(.+?)\s*(?:\(| )((?:18|19|20)\d\d)\)+\d?$', stem)
     title, year = (m.group(1), m.group(2)) if m else (re.sub(r'\s*\(\d*\)*\d?$', '', stem) or stem, None)
     return re.sub(r'\s*;', ':', title).strip(), year            # ';' stands in for ':' in filenames

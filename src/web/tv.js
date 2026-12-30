@@ -1,4 +1,4 @@
-import { $, el, n, some, api, ask, say, quiet, saying, status, needKey, gone, cover, links, credit, layout } from './base.js';
+import { $, el, n, some, api, ask, askDelete, tool, sheet, box, formatBox, TV_FORMATS, say, quiet, saying, status, needKey, gone, cover, links, credit, layout } from './base.js';
 layout('shows', [el('button', { id: 'rescan' }, 'Rescan folder'), el('button', { id: 'go', className: 'main', hidden: true })]);
 const TABS = [['pick', 'Needs a match'], ['check', 'Check files'], ['ready', 'Ready to sort'], ['sorted', 'Sorted'], ['waiting', 'Not matched yet'], ['all', 'All']];
 let shows = new Map(), tab = 'all', picked = null, live = null, moved = false, drawn = '', sig = '', open = null;
@@ -18,7 +18,7 @@ function drawTop(s) {
   const b = s.busy;
   if (b) status(b.label + (b.total ? `: ${b.done} of ${b.total}` : '…'), b.done, b.total);
   else if (!s.key) needKey(s);
-  else status(s.message || (s.loose ? `${some(s.loose, 'video')} sit loose in the TV folder, outside any show folder. Reelabel leaves them alone.` : ''));
+  else status(s.message || (s.loose ? `${some(s.loose, 'video')} sit loose in the TV folder, outside any show folder. ${s.watching ? 'They were there before watching started, or it was not clear where they belong.' : 'Reelabel leaves them alone.'}` : s.watching ? 'Watching this folder. New episodes with a clear match are sorted by themselves.' : ''));
 }
 
 function drawList() {
@@ -45,7 +45,7 @@ function fileRow(i, r) {
   const li = el('li', { className: flag ? 'flag' : '' }, el('div', {},
     !same && el('div', { className: 'was' }, r.rel), el('div', { className: same ? '' : 'now' }, flag ? r.new : name(r.new)),
     r.why && (r.video || !same || flag) && el('div', { className: 'why2' }, r.why)),
-    can && el('button', { onclick: () => { open = open === r.rel ? null : r.rel; drawDetail(true); }, disabled: !!live?.busy }, open === r.rel ? 'Close' : 'Change'));
+    el('div', { className: 'tools' }, can && el('button', { onclick: () => { open = open === r.rel ? null : r.rel; drawDetail(true); }, disabled: !!live?.busy }, open === r.rel ? 'Close' : 'Change'), r.video && i.show && tool('edit', 'Rename this file', () => rename(i, r), { bare: true, disabled: !!live?.busy }), tool('folder', 'Open its folder', () => act('reveal', { key: i.key, rel: r.rel }), { bare: true }), r.video && tool('trash', 'Delete this episode', () => remove(i, r), { bare: true, disabled: !!live?.busy })));
   if (open === r.rel) {
     const s = el('select', { 'aria-label': 'Episode for this file' }, el('option', { value: '' }, 'Loading episodes…')), box = el('div', { className: 'pickep' }, s); li.append(box);
     api('tv/episodes?key=' + encodeURIComponent(i.key)).then(eps => {
@@ -58,6 +58,20 @@ function fileRow(i, r) {
   return li;
 }
 
+function rename(i, r) {
+  const name = p => p.split('\\').pop().replace(/\.[^.]+$/, ''), f = box('File name', r.own || name(r.new), {});
+  sheet('Rename this file', 'Leave it empty to use the naming format. The change is made when you sort the show.', [f.node], 'Save name', async () => { await api('tv/rename', { key: i.key, rel: r.rel, name: f.input.value === name(r.new) && !r.own ? '' : f.input.value }); poll(); });
+}
+async function format(i) {
+  const s = await api('app/settings'), f = formatBox('tv', i.format || s.formats.tv, s.fields.tv, TV_FORMATS, () => s.flat);
+  sheet('Name format for this show', 'This applies to this show only, in place of the format in Settings. Leave it empty to use the one in Settings.', [f.node], 'Use this format', async () => { await api('tv/format', { key: i.key, format: f.input.value }); poll(); });
+}
+async function remove(i, r) {
+  try {
+    const d = await api('tv/doomed?key=' + encodeURIComponent(i.key) + (r ? '&rel=' + encodeURIComponent(r.rel) : '')); if (!await askDelete(r ? 'this episode' : `the whole of “${i.show ? i.show.name : i.key}”`, d)) return;
+    await act('delete', { key: i.key, sum: d.sum, forever: d.forever, ...(r ? { rel: r.rel } : {}) }); drawDetail(true);
+  } catch (e) { say(e.message); }
+}
 async function pick(k) { picked = k; open = null; document.body.classList.add('open'); drawList(); await drawDetail(true); }
 async function drawDetail(force) {
   if (!shows.has(picked) && innerWidth > 760 && live && !live.busy && visible().length) { picked = visible()[0].key; drawList(); }
@@ -69,7 +83,9 @@ async function drawDetail(force) {
   const keep = same && $('q') ? $('q').value : '', at = box.scrollTop, busy = !!live?.busy, sh = i.show, lead = [el('h2', {}, sh ? sh.name + (sh.year ? ` (${sh.year})` : '') : i.key)];
   if (sh) lead.push(i.top === i.key ? el('p', { className: 'file' }, `Folder name is right: ${i.key}`) : el('p', { className: 'move' }, `${i.key} → `, el('b', {}, i.top)));
   else lead.push(el('p', { className: 'file' }, some(i.files, 'video')));
+  const tools = el('div', { className: 'tools' }, tool('folder', 'Open folder', () => act('reveal', { key: i.key })), sh && tool('tag', i.format ? 'Name format (own)' : 'Name format', () => format(i), { disabled: busy }), tool('trash', 'Delete show', () => remove(i), { disabled: busy }));
   if (sh && !sh.manual) lead.push(el('p', { className: 'file' }, [sh.original !== sh.name && sh.original, some(sh.seasons, 'season')].filter(Boolean).join(' · ')), links('tv/' + sh.id, sh.imdb));
+  lead.push(tools);
   const out = [el('button', { id: 'back', onclick: () => { picked = null; drawDetail(); drawList(); } }, 'Back to list'), sh ? el('div', { className: 'lead' }, cover(sh.poster, 'big', sh.name), el('div', {}, ...lead)) : el('div', {}, ...lead)];
   if (i.err) out.push(el('p', { className: 'why bad' }, i.err));
   if (i.twin) out.push(el('p', { className: 'why bad' }, `“${i.twin}” is the same show. Sorting puts both into one folder.`));

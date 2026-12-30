@@ -13,13 +13,17 @@
 <header>
   <div class="top">
     <a class="brand" href="/"><img src="/web/logo.svg" alt="" width="40" height="40"><span>Reelabel</span></a>
-    <nav id="sides" aria-label="Library"><a href="/films">Films</a><a href="/tv">TV shows</a><a href="/settings">Settings</a></nav>
+    <nav id="sides" aria-label="Library">
+      <a href="/films"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 4v16M16.5 4v16M3 9.3h4.5M3 14.7h4.5M16.5 9.3H21M16.5 14.7H21M7.5 12h9"/></svg>Films</a>
+      <a href="/tv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="13" rx="2"/><path d="M8 2.5 12 7l4-4.5"/></svg>TV shows</a>
+      <a href="/settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/></svg>Settings</a>
+    </nav>
     <div id="tools"></div>
   </div>
   <nav id="tabs" aria-label="Filter by status"></nav>
 </header>
 <section id="notice" aria-live="polite" hidden><p id="note"></p><progress id="bar" hidden></progress></section>
 <main></main>
-<dialog id="ask"><h2 id="askhead"></h2><p id="asktext"></p><form method="dialog" class="acts"><button value="">Cancel</button><button id="askok" class="main" value="yes"></button></form></dialog>
+<dialog id="ask"><h2 id="askhead"></h2><p id="asktext"></p><ul id="asklist" hidden></ul><form method="dialog" class="acts"><button value="">Cancel</button><button id="askok" class="main" value="yes"></button></form></dialog>
 </body>
 </html>

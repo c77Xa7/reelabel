@@ -22,7 +22,7 @@ header{background:#16181d;color:#fff;padding:12px 20px 0;display:grid;gap:12px;b
 .brand{display:flex;gap:11px;align-items:center;color:#fff;text-decoration:none;font-size:27px}
 .brand img{display:block}
 #sides{display:flex;gap:4px;margin-right:auto}
-#sides a{color:#c9cbd1;text-decoration:none;padding:9px 14px;border-radius:6px}
+#sides a{display:flex;gap:8px;align-items:center;color:#c9cbd1;text-decoration:none;padding:9px 14px;border-radius:6px}
 #sides a:hover{color:#fff;background:#2a2d34}
 #sides a[aria-current]{color:#1a1c21;background:var(--amber);font-weight:600}
 #tools{display:flex;gap:10px;flex-wrap:wrap}
@@ -34,6 +34,7 @@ header button:hover{border-color:#fff}
 #tabs .num{font-size:22px}
 .settings #tabs{height:0}
 
+#sides svg,.tool svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #notice{padding:10px 20px;background:var(--tint);display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
 #notice p{margin:0;flex:1 1 320px}
 progress{width:200px;height:10px;accent-color:light-dark(#c98a00,#ffbe2e)}
@@ -110,6 +111,18 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--bg);colo
 dialog h2{font-size:24px}
 dialog::backdrop{background:#0b0c0fa8}
 dialog .acts{justify-content:flex-end}
+#asklist{margin:12px 0 0;padding:10px 12px 10px 28px;max-height:190px;overflow:auto;background:var(--tint);border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+button.danger{background:#b3261e;border-color:#b3261e;color:#fff;font-weight:600}button.danger:hover{background:#c93a31;border-color:#c93a31}
+.sheet{width:min(620px,calc(100vw - 32px));max-width:none}.sheet p{color:var(--soft);margin:8px 0 0}.sheet .bad{color:var(--warn);font-weight:600}
+.field{font-size:15px;margin-top:14px}.field input{font-weight:400;margin-top:4px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.tool{display:inline-flex;gap:7px;align-items:center;min-height:36px;padding:4px 12px;font-size:14.5px}.tool svg{width:17px;height:17px}
+.rows .tools{margin:0;flex-wrap:nowrap;gap:4px}.tool.bare,.rows .tool.bare{padding:3px 8px;border-color:transparent}.tool.bare:hover{border-color:var(--link)}
+.names{display:grid;gap:2px;margin:0;overflow-wrap:anywhere}.names .was{color:var(--soft)}
+.format{display:grid;gap:10px;margin-top:12px}.format input{font-family:Consolas,monospace;font-size:15px}.format select{width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{min-height:30px;padding:1px 9px;font:14px Consolas,monospace}
+.example{padding:10px 14px;border-radius:6px;background:var(--tint);font-size:14.5px;overflow-wrap:anywhere}.example.bad{color:var(--warn);font-weight:600}
+.tick{display:flex;gap:11px;align-items:center;font-weight:400;font-size:16px;padding:7px 0;cursor:pointer}.tick input{width:20px;height:20px;min-height:0;flex:none;accent-color:#c98a00}
+fieldset p.gap{margin-top:12px;margin-bottom:4px}
 @media(max-width:760px){
  .films main,.tv main{grid-template-columns:minmax(0,1fr)}#side{border:0}
  #detail{display:none}body.open #side{display:none}body.open #detail{display:block}#back{display:inline-block}

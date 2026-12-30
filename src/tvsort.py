@@ -3,9 +3,9 @@
 Files are only ever renamed or moved within the TV folder. Nothing is overwritten, deleted or opened for writing.
 """
 import collections, datetime, math, os, re, unicodedata
-from common import patient
+from common import VIDEO, patient
+from formats import DEFAULT, clean, fill, numbers
 
-VIDEO = {'.mkv', '.mp4', '.avi', '.m4v', '.mov', '.wmv', '.flv', '.ts', '.webm', '.mpg', '.mpeg'}
 SUBS = {'.srt', '.ass', '.ssa', '.sub', '.idx', '.vtt', '.sup'}
 
 
@@ -117,7 +117,7 @@ def drop_show(title, names):
 
 def read_folder(name, files):
     """What the folder and file names say about a show: search words, year, country."""
-    base = name.strip().replace(';', ':'); y = YEAR.search(base); year = int(y[1]) if y and y.start() else None
+    base = (re.sub(r'(?:\s*[\[{](?:imdb|tmdb|tvdb)[^\]}]*[\]}])+$', '', name.strip(), flags=re.I) or name.strip()).replace(';', ':'); y = YEAR.search(base); year = int(y[1]) if y and y.start() else None
     if year: base = base[:y.start()].strip(' (-')
     names = [base]; m = re.match(r'^(.+?)\s*\(([^)]+)\)$', base)
     if m and not norm(base).startswith('histoire'): names += [m[1], m[2]]
@@ -143,7 +143,10 @@ def read_folder(name, files):
 # ---------------------------------------------------------------- TMDB
 class Tv:
     """The TV half of TMDB."""
-    def __init__(self, db): self.db, self.get = db, db.get
+    days = 30                                                    # how old saved TMDB answers may be
+    def __init__(self, db): self.db = db
+
+    def get(self, path, **q): return self.db.get(path, keep_days=self.days, **q)
 
     def search(self, q, year=None):
         r = self.get('/search/tv', query=q, language='en-US', first_air_date_year=year) or {}
@@ -212,14 +215,6 @@ def find_show(db, info):
 
 
 # ---------------------------------------------------------------- deciding new names
-def clean(s):
-    """Make a title safe as a Windows name. A colon becomes ';' as in the film library."""
-    s = re.sub(r'(?<=\d):(?=\d)', '.', s).replace('’', "'").replace('‘', "'").replace(':', ';').replace('"', "'").replace('“', "'").replace('”', "'").replace('…', '...')
-    s = re.sub(r'\s*[/\\|]\s*', '-', s) if re.search(r'\d\s*/\s*\d', s) else re.sub(r'\s*[/\\|]\s*', ' - ', s)
-    s = re.sub(r'[?*\x00-\x1f]', '', re.sub(r'[<>]', '-', s)); s = re.sub(r'\s+', ' ', s).strip().rstrip('. ')
-    return s + '_' if re.fullmatch(r'(?i)(con|prn|aux|nul|com\d|lpt\d)', s) else s
-
-
 def join_titles(ts):
     ts = [t for t in ts if t]
     if len(ts) < 2: return ts[0] if ts else ''
@@ -251,25 +246,32 @@ def resolve(p, show, override=None):
     return None, 'none', 'No matching episode found'
 
 
-def plan(folder, files, info, show, overrides=None, root_len=60):
+def plan(folder, files, info, show, overrides=None, root_len=60, form=None, flat=True, own_names=None):
     """files: {path inside the show folder: size}. Returns the new folder name and one row per file."""
-    overrides = overrides or {}; name = clean(show['name']); top = name + (f' ({show["year"]})' if show['year'] else ''); rows, byrel = [], {}
+    overrides, own_names, parts = overrides or {}, own_names or {}, (form or DEFAULT['tv']).split('\\'); rows, byrel = [], {}
+    whole = dict(show=show['name'], year=show['year'], imdb=show.get('imdb'), tmdb=show.get('id')); top = fill(parts[0], whole)
     for p in info['parsed']:
         got, state, why = resolve(p, show, overrides.get(p['rel']))
         r = dict(rel=p['rel'], got=got, state=state, why=why, p=p, video=True); rows.append(r); byrel[p['rel']] = r
     many = max(show.get('seasons', 0), len({s for s, _ in show['eps'] if s}) if show.get('manual') else 0) > 1 or len({r['got'][0] for r in rows if r['got'] and r['got'][0]}) > 1
     for r in rows:
-        if not r['got']: r['new'] = r['rel']; continue
-        s, es = r['got']; own = r['p']['title']; names = [show['eps'].get((s, e), '') for e in es]
-        title = join_titles(names) if any(not generic(n) for n in names) else (own if not generic(own) else names[0] or own)
-        code = f'S{s:02}E{es[0]:02}' + (f'-E{es[-1]:02}' if len(es) > 1 else ''); d = 'Specials' if s == 0 else f'Season {s}' if many else ''
-        head = f'{name} - {code}'; room = min(250, 250 - root_len - len(top) - len(d)) - len(head) - len(r['p']['ext']) - 3; title = clean(title)
+        mine = clean(own_names.get(r['rel'], ''))
+        if not r['got']:
+            r['new'] = r['rel']
+            if mine: r.update(new=os.path.join(os.path.dirname(r['rel']), mine + r['p']['ext']), state='ok', why='Named by you', named=True)
+            continue
+        s, es = r['got']; own = r['p']['title']; names = [show['eps'].get((s, e), '') for e in es]; ext = r['p']['ext']
+        title = clean(join_titles(names) if any(not generic(n) for n in names) else (own if not generic(own) else names[0] or own))
+        d = '' if len(parts) < 3 else 'Specials' if s == 0 else fill(parts[1], {**whole, **numbers('', s, es)}) if many or not flat else ''
+        file = lambda t: fill(parts[-1], {**whole, **numbers(parts[-1], s, es), 'title': t})
+        room = min(250, 250 - root_len - len(top) - len(d)) - len(file('')) - len(ext) - 3
         if len(title) > room: title = clean(title[:max(room, 0)].rsplit(' ', 1)[0])
-        r['new'] = os.path.join(d, head + (f' - {title}' if title else '') + r['p']['ext'])
+        r['new'] = os.path.join(d, (mine or file(title)) + ext)
+        if mine: r.update(state='ok', why='Named by you', named=True)
     # two files for one episode: one takes the new name (the one that has it already, else a numbered one, else the larger); the other is left for a person to decide
     same = collections.defaultdict(list)
     for r in rows:
-        if r['got']: same[r['got'][0], r['got'][1][0]].append(r)
+        if r['got'] and not r.get('named'): same[r['got'][0], r['got'][1][0]].append(r)
     for g in same.values():
         if len(g) > 1:
             g.sort(key=lambda r: (r['new'].lower() != r['rel'].lower(), r['state'] != 'ok', not r['p']['eps'], -files[r['rel']]))
@@ -279,7 +281,7 @@ def plan(folder, files, info, show, overrides=None, root_len=60):
     for f in sorted(files):
         if f in byrel: continue
         d, n = os.path.split(f); stem, ext = os.path.splitext(n); new, why = f, 'Not a video: moves with its folder'
-        v = next((r for r in vids if r['got'] and os.path.dirname(r['rel']) == d and (stem == r['p']['stem'] or n.startswith(r['p']['stem'] + '.'))), None)
+        v = next((r for r in vids if (r['got'] or r.get('named')) and os.path.dirname(r['rel']) == d and (stem == r['p']['stem'] or n.startswith(r['p']['stem'] + '.'))), None)
         if v: new, why = os.path.splitext(v['new'])[0] + n[len(v['p']['stem']):], 'Goes with its episode'
         elif ext.lower() in SUBS:
             q = parse_file(f); v = next((r for r in vids if q['eps'] and r['got'] and r['got'] == (q['season'], q['eps'])), None)
@@ -324,14 +326,15 @@ def do(steps, log):
     log(done); return done
 
 
-def undo(steps):
-    """Reverse steps, newest first. Returns those that could not be reversed."""
-    left = []
+def undo(steps, gone=()):
+    """Reverse steps, newest first, passing over files that were deleted since. Returns those that could not be reversed."""
+    left, gone = [], {os.path.normcase(g) for g in gone}
     for s in reversed(steps):
         try:
             if s[0] == 'mkdir':
                 if os.path.isdir(s[1]) and not os.listdir(s[1]): os.rmdir(s[1])
             elif s[0] == 'rmdir': os.makedirs(s[1], exist_ok=True)
+            elif os.path.normcase(s[2]) in gone and not os.path.exists(s[2]): gone.add(os.path.normcase(s[1]))
             else: rename(s[2], s[1])
         except OSError: left.append(s)
     return left

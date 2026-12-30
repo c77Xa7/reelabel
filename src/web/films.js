@@ -1,4 +1,4 @@
-import { $, el, n, some, api, ask, say, quiet, saying, status, needKey, gone, cover, links, credit, layout } from './base.js';
+import { $, el, n, some, api, ask, askDelete, tool, sheet, box, say, quiet, saying, status, needKey, gone, cover, links, credit, layout } from './base.js';
 const films = x => some(x, 'film');
 layout('films', [el('button', { id: 'rescan' }, 'Rescan folder'), el('button', { id: 'stop', hidden: true }, 'Stop after current files'), el('button', { id: 'go', className: 'main', hidden: true })]);
 const TABS = [['review', 'Needs a match'], ['ready', 'Ready to tag'], ['done', 'Tagged'], ['problem', 'Problems'], ['avi', 'AVI'], ['waiting', 'Not matched yet'], ['all', 'All']];
@@ -7,14 +7,16 @@ const items = new Map(); let rev = 0, tab = 'review', picked = null, limit = 200
 async function act(path, body = {}) { try { await api('films/' + path, body); quiet(); } catch (e) { say(e.message); } poll(); }
 
 const visible = () => { const q = $('filter').value.trim().toLowerCase(); return [...items.values()].filter(i => (tab === 'all' || i.status === tab) && (!q || i.key.toLowerCase().includes(q) || (i.want?.director || i.have.director || '').toLowerCase().includes(q))).sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true })); };
-const sub = i => i.queued ? 'Tagging…' : i.err || (i.status === 'review' ? i.reason : i.status === 'avi' ? 'Cannot hold these tags' : i.kind === '.avi' ? 'Old tags to remove' : i.want ? i.want.director || 'Title and year only' : i.reason);
+const sub = i => i.queued ? 'Tagging…' : i.err || (i.status === 'review' ? i.reason : i.status === 'avi' ? 'Cannot hold these tags' : i.kind === '.avi' ? 'Old tags to remove' : i.want && i.status === 'ready' && right(i) && i.move ? 'Will be renamed' : i.want ? i.want.director || 'Title and year only' : i.move ? 'Will be renamed' : i.reason);
+const right = i => !i.want || Object.keys(i.want).every(k => i.want[k] === i.have[k]);
 
 function drawTop(s) {
   const c = {}; for (const i of items.values()) c[i.status] = (c[i.status] || 0) + 1; c.all = items.size;
   $('tabs').replaceChildren(...TABS.filter(([k]) => ['review', 'ready', 'done', 'all'].includes(k) || c[k]).map(([k, t]) => el('button', { 'aria-pressed': k === tab, onclick: () => { tab = k; moved = true; limit = 200; picked = null; drawAll(); } }, el('span', { className: 'num' }, n(c[k] || 0)), t)));
   const running = s.batch.done < s.batch.total, junk = [...items.values()].filter(i => i.status === 'review' && i.want).length;
-  $('go').hidden = !c.ready && !junk || running || !!s.busy; $('go').textContent = c.ready ? `Tag ${films(c.ready)}` : `Clean ${films(junk)}`;
-  $('go').onclick = async () => { if (await ask(c.ready ? `Tag ${films(c.ready)}?` : `Clean ${films(junk)}?`, (c.ready ? 'This writes the title, year, director and IMDb ID into each file and removes old Title and Comment tags.' : '') + (junk ? ` ${films(junk)} without a match will have junk tags replaced by the title and year from the filename.` : '') + ' A record of the old tags is kept.', c.ready ? 'Tag films' : 'Clean films')) act('tag-ready'); };
+  $('go').hidden = !c.ready && !junk || running || !!s.busy; const moves = [...items.values()].filter(i => i.status === 'ready' && i.move).length, verb = moves ? 'Update' : 'Tag';
+  $('go').textContent = c.ready ? `${verb} ${films(c.ready)}` : `Clean ${films(junk)}`;
+  $('go').onclick = async () => { if (await ask(c.ready ? `${verb} ${films(c.ready)}?` : `Clean ${films(junk)}?`, (c.ready ? 'This writes the title, year, director and IMDb ID into each file and removes old Title and Comment tags.' : '') + (moves ? ` ${films(moves)} will be renamed to match your format. Nothing is overwritten, and you can undo a rename.` : '') + (junk ? ` ${films(junk)} without a match will have junk tags replaced by the title and year from the filename.` : '') + ' A record of the old tags is kept.', c.ready ? `${verb} films` : 'Clean films')) act('tag-ready'); };
   $('stop').hidden = !running; $('rescan').disabled = !!s.busy || running;
   if (saying()) return;
   const b = s.busy;
@@ -23,7 +25,7 @@ function drawTop(s) {
   else if (!s.key) needKey(s);
   else if (s.message) status(s.message);
   else if (s.covers) status(`Finding covers and links for films you had already tagged: ${n(s.covers[0])} of ${n(s.covers[1])}`, ...s.covers);
-  else status('');
+  else status(s.watching ? 'Watching this folder. New films with a clear match are tagged by themselves.' : '');
 }
 
 function drawList() {
@@ -59,7 +61,7 @@ async function drawDetail(force) {
   const now = picked + it.rev; if (!force && drawn === now) return; const same = drawn.startsWith(picked); drawn = now;
   const keep = same && $('q') ? $('q').value : '', names = { title: 'Title', year: 'Year', director: 'Director', imdb: 'IMDb ID', comment: 'Comment' }, w = it.want;
   const found = el('div', { id: 'found' }), f = it.film, lead = el('div', {}, el('h2', {}, it.title + (it.year ? ` (${it.year})` : '')), el('p', { className: 'file' }, it.key + (it.mins ? ` · ${it.mins} min` : '')),
-    links(f?.id, f?.imdb || it.have.imdb)), out = [
+    links(f?.id, f?.imdb || it.have.imdb), el('div', { className: 'tools' }, tool('folder', 'Open folder', () => act('reveal', { key: it.key })), it.kind && tool('edit', 'Edit', () => edit(it), { disabled: !!it.queued }), tool('trash', 'Delete', () => remove(it), { disabled: !!it.queued }))), out = [
     el('button', { id: 'back', onclick: () => { picked = null; drawDetail(); drawList(); } }, 'Back to list'), it.status === 'review' ? lead : el('div', { className: 'lead' }, cover(f?.poster, 'big', it.title), lead)], table = [];
   if (it.err) out.push(el('p', { className: 'why bad' }, it.err), el('div', { className: 'acts' }, el('button', { onclick: () => act('retry', { key: it.key }) }, 'Try again')));
   else if (it.queued) out.push(el('p', { className: 'why' }, 'Tagging this film…'));
@@ -70,8 +72,12 @@ async function drawDetail(force) {
     table.push(el('h3', {}, diff ? 'Tags now, and after tagging' : 'Tags in the file'), el('div', { className: 'tags' }, ...Object.keys(names).filter(k => k !== 'comment' || it.have.comment).flatMap(k => {
       const a = it.have[k] || '—', b = diff ? w[k] || '—' : ''; return [el('span', { className: 'k' }, names[k]), el('span', { className: diff && a !== b ? 'old' : '' }, a), el('span', { className: a !== b ? 'new' : 'old' }, b)]; })));
   }
+  if (it.move) table.push(el('h3', {}, 'File name now, and after'), el('p', { className: 'names' }, el('span', { className: 'was' }, it.key), el('b', {}, it.move)));
+  if (it.note) table.push(el('p', { className: 'why' }, it.note + '.'));
+  const back = [it.renamed && !it.queued && el('button', { onclick: async () => { try { const r = await api('films/undo-name', { key: it.key }); picked = r.key; quiet(); } catch (e) { say(e.message); } poll(); } }, 'Undo rename'), (it.edited || it.keep) && !it.queued && el('button', { onclick: () => act('auto', { key: it.key }) }, it.edited ? 'Go back to automatic' : 'Use the naming format again')].filter(Boolean);
+  if (back.length) table.push(el('div', { className: 'acts' }, ...back));
   if (it.status !== 'review') out.push(...table);
-  if (it.status === 'ready' && !it.queued) out.push(el('div', { className: 'acts' }, el('button', { className: 'main', onclick: () => act('retry', { key: it.key }) }, 'Tag this film')));
+  if (it.status === 'ready' && !it.queued) out.push(el('div', { className: 'acts' }, el('button', { className: 'main', onclick: () => act('retry', { key: it.key }) }, !right(it) ? it.move ? 'Tag and rename this film' : 'Tag this film' : 'Rename this film')));
   if (it.kind && it.kind !== '.avi' && live?.key) {
     const q = el('input', { id: 'q', type: 'search', placeholder: 'Title, title and year, or an IMDb or TMDB link', 'aria-label': 'Search TMDB', value: keep });
     q.oninput = () => { clearTimeout(q.t); q.t = setTimeout(() => look(it, found, q.value), 350); };
@@ -81,6 +87,14 @@ async function drawDetail(force) {
   if (it.status === 'review') out.push(...table);
   out.push(credit()); box.replaceChildren(...out); if (!same) box.scrollTop = 0;
   if (found.isConnected) look(it, found, keep);
+}
+function edit(it) {
+  const t = it.want || it.have, avi = it.kind === '.avi', stem = it.key.split('\\').pop().replace(/\.[^.]+$/, ''), f = avi ? {} : { title: box('Title', t.title || it.title), year: box('Year', t.year || it.year, { inputMode: 'numeric', maxLength: 4 }), director: box('Director', t.director), imdb: box('IMDb ID', t.imdb, { placeholder: 'tt0113277' }) };
+  f.name = box('File name', it.keep || !live.format ? stem : '', { placeholder: live.format ? 'Leave empty to use your naming format' : stem });
+  sheet('Edit this film', avi ? 'AVI files cannot hold tags, so only the name can change.' : 'This overwrites the tags in the file straight away. A record of the old ones is kept.', Object.values(f).map(x => x.node), 'Save', async () => { await api('films/edit', { key: it.key, ...Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x.input.value])) }); poll(); });
+}
+async function remove(it) {
+  try { const d = await api('films/doomed?key=' + encodeURIComponent(it.key)); if (!await askDelete(`“${it.title}”`, d)) return; await act('delete', { key: it.key, sum: d.sum, forever: d.forever }); } catch (e) { say(e.message); }
 }
 async function look(it, found, q) {
   const k = picked; q = q.trim(); found.replaceChildren(el('p', { className: 'empty' }, 'Looking…')); const id = found.ask = {};
@@ -96,7 +110,7 @@ async function poll() {
   if (polling) return; polling = true; clearTimeout(timer);
   try {
     const s = await api('films/state?since=' + rev); live = s;
-    for (const i of s.items) { i.gone ? items.delete(i.key) : items.set(i.key, i); } rev = Math.max(rev, s.rev);
+    for (const i of s.items) { if (i.gone && i.now && picked === i.key) picked = i.now; i.gone ? items.delete(i.key) : items.set(i.key, i); } rev = Math.max(rev, s.rev);
     if (!moved && !s.busy) { const has = k => [...items.values()].some(i => i.status === k); tab = (s.key ? ['review', 'ready'] : ['waiting']).find(has) || 'all'; moved = items.size > 0 && s.key; }
     drawTop(s); const now = JSON.stringify([tab, s.key, !!s.busy]); if (s.items.length || sig !== now) { sig = now; drawList(); drawDetail(); }
   } catch (e) { live = null; gone(e); }
