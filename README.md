@@ -9,6 +9,12 @@ A Windows app that labels your films and tidies your TV shows, using [TMDB](http
 
 Clear matches are marked ready. Anything doubtful waits for you to choose, with covers, IMDb and TMDB links and a search box to help. Nothing is changed until you press a button.
 
+![Films ready to tag, showing the tags now and after tagging](docs/films-ready.png)
+
+## Install
+
+Download `ReelabelSetup.exe` from the [latest release](https://github.com/c77Xa7/reelabel/releases/latest) and run it. It installs to Program Files and adds an uninstaller. It is not code-signed, so Windows may warn you: choose **More info**, then **Run anyway**.
+
 ## You need
 
 - Windows 11, or Windows 10 with the Microsoft Edge WebView2 Runtime (without it, Reelabel opens in your browser)
@@ -31,6 +37,10 @@ Clear matches are marked ready. Anything doubtful waits for you to choose, with 
 - `.avi` files cannot hold these tags, so only an old title or comment is cleared from them.
 - There is no undo button for film tags. The old tags are saved first, in `old-tags-backup.jsonl`.
 
+When a name has no clear match, you pick the film:
+
+![Choosing a match for a misspelt film](docs/films-match.png)
+
 ## TV shows
 
 **Input:** a folder that holds one folder for each show.
@@ -46,9 +56,13 @@ After    The Wire (2002)\Season 1\The Wire - S01E02 - The Detail.mkv
 - Subtitles are renamed with their episode. Files it cannot place keep their names.
 - Files are only renamed and moved, never deleted or overwritten. Each sort can be undone.
 
+![A show ready to sort, with old and new file names](docs/tv-ready.png)
+
 ## Your data
 
 Settings, choices, undo history and a log are kept in `%LOCALAPPDATA%\Reelabel`. Your TMDB key is saved there too, as plain text in `settings.json`, so don't share that file.
+
+![Settings: film folder, TV folder and TMDB key](docs/settings.png)
 
 The app connects only to TMDB: it sends the titles, years and IDs it needs to look up, plus your key, and loads covers. It has no accounts or tracking.
 
@@ -69,7 +83,7 @@ To build the installer, copy `mkvpropedit.exe` and `mkvextract.exe` from MKVTool
 .\build.bat
 ```
 
-This makes `dist\ReelabelSetup.exe`, which installs to Program Files and adds an uninstaller. It is not code-signed, so Windows may warn you before it runs.
+This makes `dist\ReelabelSetup.exe`.
 
 ## Credits
 
